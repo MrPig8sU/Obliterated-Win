@@ -127,7 +127,7 @@ $$(".pick-out").forEach(b => b.onclick = async () => {
 $$(".four-bit").forEach(b => b.onclick = () =>
   saveSettings({ quantization: state.settings.quantization === "bnb_4bit" ? "auto" : "bnb_4bit" }));
 $$(".gguf-type").forEach(s => s.onchange = () => saveSettings({ gguf_type: s.value }));
-const GGUF_LABEL = { q4_k_m: "Q4_K_M", q8_0: "Q8_0", f16: "F16" };
+const GGUF_LABEL = { q2_k: "Q2_K", q3_k_m: "Q3_K_M", q4_k_s: "Q4_K_S", q4_k_m: "Q4_K_M", q5_k_m: "Q5_K_M", q6_k: "Q6_K", q8_0: "Q8_0", f16: "F16" };
 
 /* ---------------------------------------------------------------- models */
 window.hereticDropped = paths => { showTab("home"); paths.forEach(addModel); };

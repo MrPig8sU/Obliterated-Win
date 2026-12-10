@@ -1,5 +1,5 @@
 """
-gguf_convert.py <model_dir> <out_file> <q4_k_m|q8_0|f16>
+gguf_convert.py <model_dir> <out_file> <q2_k|q3_k_m|q4_k_s|q4_k_m|q5_k_m|q6_k|q8_0|f16>
 
 Turns a Hugging Face model folder into one GGUF file with llama.cpp's tools (tools\\llama.cpp, from
 get_llamacpp.ps1). Echoes the tools' output for the log and prints two kinds of lines for server.py:
@@ -16,7 +16,8 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 TOOLS = HERE.parent / "tools" / "llama.cpp"
 QUANTIZE = TOOLS / "bin" / "llama-quantize.exe"
-TYPES = {"q4_k_m": "Q4_K_M", "q8_0": "Q8_0", "f16": "F16"}
+TYPES = {"q2_k": "Q2_K", "q3_k_m": "Q3_K_M", "q4_k_s": "Q4_K_S", "q4_k_m": "Q4_K_M", "q5_k_m": "Q5_K_M", "q6_k": "Q6_K", "q8_0": "Q8_0", "f16": "F16"}
+ONE_STEP = ("q8_0", "f16")  # the convert script writes these directly; the rest go through llama-quantize
 NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 # The bundled runtime ignores PYTHONPATH, so the convert script gets its folders through this bootstrap.
 # llama.cpp's own gguf-py goes first so it wins over the older gguf package in the runtime.
@@ -61,7 +62,7 @@ def run(cmd: list[str], lo: float, hi: float, label: str) -> None:
 
 def main() -> None:
     if len(sys.argv) != 4 or sys.argv[3] not in TYPES:
-        raise SystemExit("usage: gguf_convert.py <model_dir> <out_file> <q4_k_m|q8_0|f16>")
+        raise SystemExit(f"usage: gguf_convert.py <model_dir> <out_file> <{'|'.join(TYPES)}>")
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")  # tool output has non-ASCII token names
     model, out, kind = Path(sys.argv[1]), Path(sys.argv[2]), sys.argv[3]
     out.parent.mkdir(parents=True, exist_ok=True)
@@ -75,9 +76,9 @@ def main() -> None:
     tmp = out.with_name(out.name + ".f16.tmp")
     tmp.unlink(missing_ok=True)  # left over from a cancelled run
     try:
-        if kind == "q4_k_m":
+        if kind not in ONE_STEP:
             run(convert + [str(tmp), "--outtype", "f16"], 0, 50, "Step 1 of 2: converting to GGUF")
-            run([str(QUANTIZE), str(tmp), str(out), TYPES[kind]], 50, 99, "Step 2 of 2: compressing to Q4_K_M")
+            run([str(QUANTIZE), str(tmp), str(out), TYPES[kind]], 50, 99, f"Step 2 of 2: compressing to {TYPES[kind]}")
         else:
             run(convert + [str(out), "--outtype", kind], 0, 99, f"Converting to {TYPES[kind]} GGUF")
     except BaseException:

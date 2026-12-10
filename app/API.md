@@ -46,7 +46,7 @@ Hugging Face IDs (e.g. `Qwen/Qwen3-4B`) only get `name, path, source`.
 
 ## GGUF jobs
 `kind: "gguf"` converts a local model folder with app/gguf_convert.py (llama.cpp tools in tools\llama.cpp).
-`gguf_type` is "q4_k_m", "q8_0" or "f16" (default from settings). The file goes next to the model folder as
+`gguf_type` is one of q2_k, q3_k_m, q4_k_s, q4_k_m, q5_k_m, q6_k, q8_0, f16 (default from settings). The file goes next to the model folder as
 `<name>-<TYPE>.gguf`, or into `output_dir`. A model may have one Heretic job and one GGUF job queued at once.
 GGUF jobs report `phase`, `progress_percent`, `elapsed_seconds`, `eta_seconds` and `output_dir` (the .gguf path);
 the trial and score fields stay empty. Cancelling deletes the unfinished file.

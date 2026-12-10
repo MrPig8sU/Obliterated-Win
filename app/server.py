@@ -45,7 +45,10 @@ OUTPUTS = DATA / "outputs"
 JOBS_FILE = DATA / "jobs.json"
 SETTINGS_FILE = DATA / "settings.json"
 DEFAULT_SETTINGS = {"output_dir": "", "quantization": "auto", "gguf_type": "q4_k_m"}  # "" = save next to the source model
-GGUF_TYPES = {"q4_k_m": "Q4_K_M", "q8_0": "Q8_0", "f16": "F16"}  # what gguf_convert.py can make
+GGUF_TYPES = {"q2_k": "Q2_K", "q3_k_m": "Q3_K_M", "q4_k_s": "Q4_K_S", "q4_k_m": "Q4_K_M", "q5_k_m": "Q5_K_M", "q6_k": "Q6_K", "q8_0": "Q8_0", "f16": "F16"}  # what gguf_convert.py can make
+# bytes per parameter in the finished file; all but q8_0/f16 also need a 2 B/param F16 temp copy
+GGUF_BYTES = {"q2_k": 0.33, "q3_k_m": 0.49, "q4_k_s": 0.57, "q4_k_m": 0.61, "q5_k_m": 0.71, "q6_k": 0.82,
+              "q8_0": 1.07, "f16": 2.0}
 PRESETS_DIR = HERE / "presets"
 PORT = int(os.environ.get("HERETIC_APP_PORT", "8078"))
 for d in (LOGS, CHECKPOINTS, OUTPUTS):
@@ -461,7 +464,7 @@ def _new_gguf_job(body: dict, info: dict, settings: dict) -> dict:
         raise ValueError("Only model folders on this PC can be converted. Download the model first.")
     gtype = str(body.get("gguf_type") or settings["gguf_type"]).lower()
     if gtype not in GGUF_TYPES:
-        raise ValueError("gguf_type must be q4_k_m, q8_0 or f16.")
+        raise ValueError(f"gguf_type must be one of: {', '.join(GGUF_TYPES)}.")
     fname = f"{info['name']}-{GGUF_TYPES[gtype]}.gguf"
     if settings["output_dir"]:
         out = Path(settings["output_dir"]) / fname
@@ -469,8 +472,8 @@ def _new_gguf_job(body: dict, info: dict, settings: dict) -> dict:
         out = Path(info["path"]).parent / fname
     else:
         out = OUTPUTS / fname
-    if info.get("parameters"):  # bytes per parameter; Q4_K_M also needs a full F16 temp copy
-        per = {"q4_k_m": 0.6 + 2, "q8_0": 1.07, "f16": 2}[gtype]
+    if info.get("parameters"):
+        per = GGUF_BYTES[gtype] + (0 if gtype in ("q8_0", "f16") else 2)
         check_disk_space(str(out), info["parameters"] * per * 1.05, f"the {GGUF_TYPES[gtype]} file")
     return _record(info, kind="gguf", gguf_type=gtype, save_dir=str(out))
 
@@ -685,7 +688,7 @@ def set_settings():
         settings["output_dir"] = out
     if "gguf_type" in body:
         if body["gguf_type"] not in GGUF_TYPES:
-            return jsonify(error="gguf_type must be q4_k_m, q8_0 or f16."), 400
+            return jsonify(error=f"gguf_type must be one of: {', '.join(GGUF_TYPES)}."), 400
         settings["gguf_type"] = body["gguf_type"]
     if "quantization" in body:
         if body["quantization"] not in ("auto", "none", "bnb_4bit"):

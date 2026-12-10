@@ -112,6 +112,8 @@ assert server._command(g)[-3:] == [str(model), g["save_dir"], "q4_k_m"]
 assert c.post("/api/settings", json={"gguf_type": "q2"}).status_code == 400
 assert c.post("/api/settings", json={"gguf_type": "q8_0"}).json["gguf_type"] == "q8_0"
 assert server.new_job({"kind": "gguf", "path": str(model)})["save_dir"].endswith("Qwen3-Test-Q8_0.gguf")
+assert c.post("/api/settings", json={"gguf_type": "q5_k_m"}).json["gguf_type"] == "q5_k_m"
+assert server.new_job({"kind": "gguf", "path": str(model)})["save_dir"].endswith("Qwen3-Test-Q5_K_M.gguf")
 c.post("/api/settings", json={"gguf_type": "q4_k_m"})
 # big models: refuse up front when the drive can't hold the output
 real_usage = server.shutil.disk_usage
