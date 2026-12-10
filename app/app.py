@@ -79,6 +79,15 @@ class Api:
         window.destroy()
 
 
+def _window_size() -> tuple[int, int]:
+    """1440x900 design size, shrunk to fit the screen minus the taskbar (in scaled units, like pywebview)."""
+    from ctypes import wintypes
+    r = wintypes.RECT()
+    if not ctypes.windll.user32.SystemParametersInfoW(0x30, 0, ctypes.byref(r), 0):  # SPI_GETWORKAREA
+        return 1440, 900
+    return min(1440, r.right - r.left - 40), min(900, r.bottom - r.top - 40)
+
+
 def _on_drop(e: dict) -> None:
     files = (e.get("dataTransfer") or {}).get("files") or []
     paths = [f["pywebviewFullPath"] for f in files if f.get("pywebviewFullPath")]
@@ -107,7 +116,8 @@ def main() -> None:
         time.sleep(0.1)
 
     import webview
-    window = webview.create_window("Obliterated", URL, width=1440, height=900, min_size=(1180, 760),
+    w, h = _window_size()
+    window = webview.create_window("Obliterated", URL, width=w, height=h, min_size=(min(1100, w), min(640, h)),
                                    background_color="#0b0b0d", frameless=True, easy_drag=False, js_api=Api())
     webview.start(_bind, window, gui="edgechromium", private_mode=False, storage_path=str(DATA / "webview"))
 
