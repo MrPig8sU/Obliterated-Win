@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="en"><head>
+<meta charset="utf-8">
+<title>Obliterated</title>
+<link rel="stylesheet" href="/app.css">
+</head>
+<body>
+
+<header class="titlebar pywebview-drag-region">
+  <div class="brand"><span class="logo" data-icon="logo"></span><span>OBLITERATED</span></div>
+  <div class="winctl">
+    <button data-win="minimize" title="Minimize"><span data-icon="min"></span></button>
+    <button data-win="toggle_maximize" title="Maximize"><span data-icon="max"></span></button>
+    <button data-win="close" class="close" title="Close"><span data-icon="x"></span></button>
+  </div>
+</header>
+
+<div class="banner" aria-hidden="true"></div>
+<div class="topbar">
+  <nav class="tabs">
+    <button data-tab="home" class="active"><span data-icon="home"></span>Home</button>
+    <button data-tab="jobs"><span data-icon="jobs"></span>Jobs</button>
+    <button data-tab="logs"><span data-icon="logs"></span>Logs</button>
+    <button data-tab="settings"><span data-icon="settings"></span>Settings</button>
+  </nav>
+  <div class="title pywebview-drag-region">
+    <h1>Obliterated</h1>
+    <div class="subtitle"><i></i>Model Optimizer<i></i></div>
+  </div>
+  <div class="gpu" id="gpu"><span data-icon="chip"></span><span id="gpu-name">Checking GPU…</span><b class="dot"></b></div>
+</div>
+
+<main>
+  <!-- HOME -->
+  <section class="view home active" data-view="home">
+    <aside class="panel side">
+      <div class="dropzone" id="dropzone">
+        <span class="up" data-icon="upload"></span>
+        <h2>Drop a model folder here</h2>
+        <p>(e.g. Llama, Qwen, Mistral, etc.)</p>
+        <div class="or"><span>or</span></div>
+        <button class="btn" id="browse"><span data-icon="folder"></span>Browse…</button>
+      </div>
+
+      <div class="field">
+        <label><span data-icon="layers"></span>Preset</label>
+        <div class="select"><span data-icon="eyeoff"></span>
+          <select id="preset"></select><span class="chev" data-icon="down"></span></div>
+        <p class="hint" id="preset-desc"></p>
+      </div>
+
+      <div class="field">
+        <label><span data-icon="layers"></span>Trial Count</label>
+        <input id="trials" type="number" min="1" max="1000" value="100">
+        <p class="hint">Number of trials to run. Higher = stronger results, but takes longer.</p>
+      </div>
+
+      <div class="field settings-block">
+        <label class="big"><span data-icon="settings"></span>Settings</label>
+        <div class="settings-form"></div>
+      </div>
+    </aside>
+
+    <div class="stack">
+      <section class="panel list">
+        <h3><span data-icon="cube"></span>Models <em class="count" id="models-count"></em></h3>
+        <div class="body" id="models"></div>
+      </section>
+      <section class="panel list">
+        <h3><span data-icon="layers"></span>Jobs <em class="count" id="jobs-count"></em></h3>
+        <div class="body jobs-list" id="jobs-home"></div>
+      </section>
+    </div>
+  </section>
+
+  <!-- JOBS -->
+  <section class="view" data-view="jobs">
+    <section class="panel list full">
+      <h3><span data-icon="layers"></span>Jobs <em class="count" id="jobs-count-2"></em></h3>
+      <div class="body jobs-list" id="jobs-tab"></div>
+    </section>
+  </section>
+
+  <!-- LOGS -->
+  <section class="view logs" data-view="logs">
+    <aside class="panel side"><h3><span data-icon="logs"></span>Runs</h3><div class="body" id="log-jobs"></div></aside>
+    <section class="panel list full"><h3 id="log-title">Log</h3><pre class="body log" id="log-text">Pick a run on the left.</pre></section>
+  </section>
+
+  <!-- SETTINGS -->
+  <section class="view settings" data-view="settings">
+    <section class="panel side wide">
+      <h3><span data-icon="settings"></span>Settings</h3>
+      <div class="body"><div class="settings-form"></div>
+        <dl class="sysinfo" id="sysinfo"></dl></div>
+    </section>
+  </section>
+</main>
+
+<div class="drop-overlay" id="drop-overlay"><div><span data-icon="upload"></span>Drop to add model</div></div>
+<div class="toast" id="toast"></div>
+
+<template id="settings-tpl">
+  <label class="sub"><span data-icon="folder"></span>Output Folder</label>
+  <div class="pathrow"><input class="out-dir" placeholder="Next to each model" spellcheck="false">
+    <button class="btn icon pick-out" title="Choose folder"><span data-icon="folder"></span></button></div>
+  <div class="toggle-row">
+    <span data-icon="chip"></span>
+    <div><b>4-bit Mode</b><small>Use 4-bit quantization (saves VRAM). Too-big models use it anyway.</small></div>
+    <button class="switch four-bit" role="switch" aria-checked="false" aria-label="4-bit mode"><i></i></button>
+  </div>
+</template>
+
+<script src="/app.js"></script>
+</body></html>

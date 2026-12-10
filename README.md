@@ -1,0 +1,73 @@
+# Obliterated
+
+A drag-and-drop Windows app for [Heretic](https://github.com/p-e-w/heretic), the training-free tool that
+removes censorship from language models (and can also reduce slop, humor, sycophancy or response length).
+
+Drop a model folder on the window, check its info card, press **Start**. Obliterated runs Heretic in the
+background and shows a progress bar, elapsed time, time left and the refusal score of every trial.
+When it finishes, the modified model is saved as a normal Hugging Face model folder.
+
+![Obliterated](docs/screenshot.png)
+
+## Features
+
+- **Drag and drop** model folders anywhere on the window, or use Browse.
+- **Model info card** for each model: architecture, parameters, layers, context length, size, precision,
+  mixture-of-experts and multimodal badges, whether it fits your GPU, and a rough time estimate.
+  Unsupported drops (GGUF files, base models, random folders) get a plain explanation.
+- **Live progress**: main bar, download and loading sub-bar, elapsed timer, time left, and a chart of scores per trial.
+- **Queue**: jobs run one at a time, can be reordered, cancelled and resumed from their checkpoint.
+- **Presets**: remove censorship (default), reduce slop, reduce humor, reduce sycophancy, shorter answers, and more.
+- **4-bit mode** for models larger than your GPU's memory.
+- Everything (jobs, logs, checkpoints, temp files) stays inside the app folder.
+
+## Requirements
+
+- Windows 10 or 11
+- An NVIDIA GPU (CUDA). 8 GB of VRAM or more is recommended.
+- [Python](https://www.python.org/downloads/) 3.10, 3.11 or 3.12 and [Git](https://git-scm.com/download/win), for setup only
+- About 6 GB of disk space for the app, plus room for your models
+
+## Install
+
+```
+git clone https://github.com/MrPig8sU/Obliterated-Win
+cd Obliterated-Win
+setup.bat
+```
+
+`setup.bat` creates a private Python environment in `runtime\`, installs PyTorch with CUDA and Heretic
+(about 4 GB of downloads), builds `Obliterated.exe` and runs a quick self-check. Then start `Obliterated.exe`.
+
+## Use
+
+1. Drop a model folder (with `config.json` and `.safetensors` files) on the window.
+   Chat or instruct models work best. GGUF files can't be modified.
+2. Pick a preset and a trial count. 100 trials is Heretic's default; a few trials are enough to try the app.
+3. Press **Start**. A small model (around 2B parameters) takes about an hour for 100 trials on an RTX 3060.
+4. When the job is done, press **Open Folder**. The model is saved next to the original as `<name>-heretic`,
+   or in the output folder you set.
+
+Cancelling or closing the app keeps the progress. Start the same model again to resume.
+
+## Layout
+
+| Path | What it is |
+|---|---|
+| `Obliterated.exe` | Launcher (built by setup from `app\Launcher.cs`) |
+| `app\` | Backend (`server.py`), window (`app.py`), interface (`index.html`, `ui\`), Heretic presets |
+| `runtime\` | Python environment with PyTorch and Heretic (built by setup) |
+| `data\` | Jobs, logs, checkpoints and temp files |
+
+The backend's HTTP API is documented in [app/API.md](app/API.md). Run the self-check with
+`runtime\Scripts\python.exe app\test_server.py`.
+
+## Credits and license
+
+- [Heretic](https://github.com/p-e-w/heretic) by Philipp Emanuel Weidmann and contributors does the actual work.
+  The presets in `app\presets\` come from Heretic.
+- The Cinzel font is licensed under the SIL Open Font License 1.1 (`app\ui\fonts\OFL.txt`).
+
+Obliterated is licensed under the GNU Affero General Public License v3.0, the same license as Heretic. See [LICENSE](LICENSE).
+
+You are responsible for how you use models you modify, and for following the license of each model.

@@ -1,0 +1,6 @@
+# PyTorch with CUDA is installed first by setup.bat (from the PyTorch index), then these.
+# Heretic's repository is archived, so this pins the final version of its main branch.
+heretic-llm @ git+https://github.com/p-e-w/heretic@cd315cbceb0232755a1e4402ac42a5ffb10398e1
+flask>=3.0
+pywebview>=5.0
+pillow

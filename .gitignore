@@ -1,0 +1,7 @@
+# Built by setup.bat
+runtime/
+Obliterated.exe
+# Per-machine data: jobs, logs, checkpoints, saved models
+data/
+__pycache__/
+*.pyc
