@@ -1,5 +1,5 @@
 @echo off
-rem Builds Obliterated: runtime\ (Python + PyTorch for NVIDIA GPUs + Heretic) and Obliterated.exe.
+rem Builds Obliterated: runtime\ (Python + PyTorch for NVIDIA GPUs + Heretic) and the Obliterated shortcut.
 rem Needs Python 3.10-3.12 and Git. Downloads about 4 GB. Everything stays inside this folder.
 setlocal
 cd /d "%~dp0"
@@ -27,13 +27,13 @@ echo Installing PyTorch with CUDA (large download)...
 echo Installing Heretic and the app's packages...
 %RPY% -m pip install -r requirements.txt || goto fail
 
-echo Building Obliterated.exe ...
-"%WINDIR%\Microsoft.NET\Framework64\v4.0.30319\csc.exe" -nologo -target:winexe -out:Obliterated.exe -win32icon:app\ui\obliterated.ico -r:System.Windows.Forms.dll app\Launcher.cs || goto fail
+echo Creating the Obliterated shortcut ...
+powershell -NoProfile -ExecutionPolicy Bypass -File app\make_shortcut.ps1 || goto fail
 
 echo Running the self-check...
 %RPY% app\test_server.py || goto fail
 echo.
-echo Done. Start Obliterated.exe
+echo Done. Start Obliterated (the shortcut in this folder).
 pause
 exit /b 0
 

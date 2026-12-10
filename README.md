@@ -37,7 +37,11 @@ setup.bat
 ```
 
 `setup.bat` creates a private Python environment in `runtime\`, installs PyTorch with CUDA and Heretic
-(about 4 GB of downloads), builds `Obliterated.exe` and runs a quick self-check. Then start `Obliterated.exe`.
+(about 4 GB of downloads), creates the **Obliterated** shortcut and runs a quick self-check. Then double-click the
+shortcut. To put it on your desktop, right-click it and choose **Send to > Desktop (create shortcut)**.
+
+The shortcut starts the app with the Python that setup installed, which is signed by the Python Software Foundation,
+so Windows doesn't flag it.
 
 ## Use
 
@@ -54,7 +58,7 @@ Cancelling or closing the app keeps the progress. Start the same model again to 
 
 | Path | What it is |
 |---|---|
-| `Obliterated.exe` | Launcher (built by setup from `app\Launcher.cs`) |
+| `Obliterated.lnk` | Shortcut that starts the app (made by setup with `app\make_shortcut.ps1`) |
 | `app\` | Backend (`server.py`), window (`app.py`), interface (`index.html`, `ui\`), Heretic presets |
 | `runtime\` | Python environment with PyTorch and Heretic (built by setup) |
 | `data\` | Jobs, logs, checkpoints and temp files |

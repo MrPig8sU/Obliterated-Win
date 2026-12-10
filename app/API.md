@@ -1,6 +1,6 @@
 # Heretic app backend API
 
-Install layout: Obliterated.exe, app\, runtime\ (Python + heretic + torch, built by setup.bat), data\.
+Install layout: Obliterated.lnk, app\, runtime\ (Python + heretic + torch, built by setup.bat), data\.
 
 Server: `http://127.0.0.1:8078` (same origin as the page, so plain `fetch("/api/...")`).
 Front-end files: `index.html` at the root, other assets in `ui/` (served at `/<name>`).

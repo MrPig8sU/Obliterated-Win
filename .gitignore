@@ -1,6 +1,6 @@
 # Built by setup.bat
 runtime/
-Obliterated.exe
+Obliterated.lnk
 # Per-machine data: jobs, logs, checkpoints, saved models
 data/
 __pycache__/
