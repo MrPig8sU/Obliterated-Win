@@ -70,6 +70,20 @@ The file is saved next to the model folder as `<name>-Q4_K_M.gguf` (or in your o
 Q4_K_M briefly needs room for a full-size temporary copy while it converts. Conversion runs on the CPU and
 takes about a minute for a small model.
 
+## Big models
+
+Any size works if the PC can hold it. Rough needs per billion parameters (B):
+
+| | Heretic run | GGUF conversion |
+|---|---|---|
+| GPU memory | about 2.5 GB, or 0.7 GB with 4-bit | none (runs on the CPU) |
+| RAM | about 2.2 GB when saving a 4-bit run | a few GB |
+| Disk | about 2 GB for the saved model | 0.6 / 1.1 / 2 GB for Q4_K_M / Q8_0 / F16, plus 2 GB temporary for Q4_K_M |
+
+So a 105B model needs about 75 GB of GPU memory in 4-bit, 230 GB of RAM to save it, and 210 GB of disk.
+Several NVIDIA GPUs are added up and the model is split across them automatically. The app refuses a job
+up front if the output drive is too small, and the model card warns when RAM or GPU memory looks short.
+
 ## Layout
 
 | Path | What it is |

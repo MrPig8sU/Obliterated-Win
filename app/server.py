@@ -25,6 +25,7 @@ import json
 import math
 import os
 import re
+import shutil
 import struct
 import subprocess
 import sys
@@ -70,18 +71,47 @@ _gpu_cache: dict | None = None
 
 
 def gpu_info() -> dict:
+    """All NVIDIA GPUs added up: Heretic (device_map=auto) splits a model across them."""
     global _gpu_cache
     if _gpu_cache is None:
         try:
-            out = subprocess.run(
+            lines = subprocess.run(
                 ["nvidia-smi", "--query-gpu=name,memory.total", "--format=csv,noheader,nounits"],
                 capture_output=True, text=True, timeout=10, creationflags=_NO_WINDOW,
-            ).stdout.strip().splitlines()[0]
-            name, mib = [s.strip() for s in out.split(",")]
-            _gpu_cache = {"name": name, "vram_gb": round(int(mib) / 1024, 1)}
+            ).stdout.strip().splitlines()
+            gpus = [[s.strip() for s in ln.split(",")] for ln in lines if ln.strip()]
+            names = [g[0] for g in gpus]
+            name = names[0] if len(set(names)) == 1 else " + ".join(names)
+            if len(names) > 1 and len(set(names)) == 1:
+                name = f"{len(names)}x {name}"
+            _gpu_cache = {"name": name, "count": len(gpus),
+                          "vram_gb": round(sum(int(g[1]) for g in gpus) / 1024, 1)}
         except Exception:
-            _gpu_cache = {"name": None, "vram_gb": 0}
+            _gpu_cache = {"name": None, "count": 0, "vram_gb": 0}
     return _gpu_cache
+
+
+def ram_gb() -> float:
+    import ctypes
+
+    class MEMSTAT(ctypes.Structure):
+        _fields_ = [("dwLength", ctypes.c_ulong), ("dwMemoryLoad", ctypes.c_ulong)] + [
+            (n, ctypes.c_ulonglong) for n in ("total", "avail", "ptotal", "pavail", "vtotal", "vavail", "ext")]
+    m = MEMSTAT(dwLength=ctypes.sizeof(MEMSTAT))
+    return round(m.total / 1024**3, 1) if ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(m)) else 0
+
+
+def check_disk_space(target: str, need_bytes: float, what: str) -> None:
+    """Refuse a job up front rather than fail hours later on a full drive."""
+    # shortcut: ignores other queued jobs writing to the same drive; sum them if that bites.
+    p = Path(target)
+    while not p.exists() and p.parent != p:
+        p = p.parent
+    free = shutil.disk_usage(p).free
+    if need_bytes > free:
+        raise ValueError(f"Not enough disk space for {what}: needs about {need_bytes / 1024**3:.0f} GB "
+                         f"on {p.anchor or p}, only {free / 1024**3:.0f} GB free. "
+                         "Free some space or pick another Output Folder in Settings.")
 
 
 _NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
@@ -241,8 +271,11 @@ def inspect_model(raw: str) -> dict:
     else:
         info["fits"], info["recommended_quantization"] = "no", "bnb_4bit"
         info["warnings"].append("Probably too big for your GPU even in 4-bit. It may spill to RAM and be very slow.")
-    if info["fits"] == "4bit" or info["fits"] == "no":
-        info["warnings"].append("A 4-bit run saves the full model by merging on the CPU, which needs about 3x the model size in RAM.")
+    ram = ram_gb()
+    info["ram_gb"], info["ram_needed_gb"] = ram, round(params * 2 * 1.1 / 1024**3, 1)
+    if info["fits"] != "yes" and ram and info["ram_needed_gb"] > ram:
+        info["warnings"].append(f"A 4-bit run saves the full model by merging in RAM: needs about "
+                                f"{info['ram_needed_gb']:.0f} GB, this PC has {ram:.0f} GB. Saving may fail.")
 
     minutes = max(0.2, params / 1e9 * MIN_PER_TRIAL_PER_B)
     info["est_minutes_per_trial"] = round(minutes, 1)
@@ -436,6 +469,9 @@ def _new_gguf_job(body: dict, info: dict, settings: dict) -> dict:
         out = Path(info["path"]).parent / fname
     else:
         out = OUTPUTS / fname
+    if info.get("parameters"):  # bytes per parameter; Q4_K_M also needs a full F16 temp copy
+        per = {"q4_k_m": 0.6 + 2, "q8_0": 1.07, "f16": 2}[gtype]
+        check_disk_space(str(out), info["parameters"] * per * 1.05, f"the {GGUF_TYPES[gtype]} file")
     return _record(info, kind="gguf", gguf_type=gtype, save_dir=str(out))
 
 
@@ -472,6 +508,8 @@ def new_job(body: dict) -> dict:
         save_dir = str(Path(info["path"]).with_name(f"{info['name']}-{suffix}"))
     else:
         save_dir = str(OUTPUTS / f"{info['name']}-{suffix}")
+    if info.get("parameters"):  # the merged model is saved in 16-bit
+        check_disk_space(save_dir, info["parameters"] * 2 * 1.05, "the uncensored model")
     return _record(info, preset=preset, quantization=quant, n_trials=n_trials, save_dir=save_dir)
 
 

@@ -113,6 +113,18 @@ assert c.post("/api/settings", json={"gguf_type": "q2"}).status_code == 400
 assert c.post("/api/settings", json={"gguf_type": "q8_0"}).json["gguf_type"] == "q8_0"
 assert server.new_job({"kind": "gguf", "path": str(model)})["save_dir"].endswith("Qwen3-Test-Q8_0.gguf")
 c.post("/api/settings", json={"gguf_type": "q4_k_m"})
+# big models: refuse up front when the drive can't hold the output
+real_usage = server.shutil.disk_usage
+server.shutil.disk_usage = lambda p: type("U", (), {"free": 1024})()
+for body in ({"kind": "gguf", "path": str(model)}, {"path": str(model), "n_trials": 5}):
+    try:
+        server.new_job(body); raise AssertionError("disk check missed")
+    except ValueError as e:
+        assert "Not enough disk space" in str(e), e
+server.shutil.disk_usage = real_usage
+info = server.inspect_model(str(model))
+assert info["ram_gb"] > 0 and info["ram_needed_gb"] >= 0, info
+assert server.gpu_info()["count"] >= 0
 assert server.new_job({"kind": "gguf", "path": str(snap)})["save_dir"].startswith(str(server.OUTPUTS))
 for bad in ({"kind": "zip", "path": str(model)}, {"kind": "gguf", "path": "Qwen/Qwen3-4B"},
             {"kind": "gguf", "path": str(model), "gguf_type": "q2"}):

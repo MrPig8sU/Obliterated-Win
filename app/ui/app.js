@@ -83,7 +83,7 @@ $$(".tabs button").forEach(b => b.onclick = () => showTab(b.dataset.tab));
 async function loadSystem() {
   try {
     const s = await api("/api/system");
-    $("#gpu-name").textContent = s.gpu.name ? `${s.gpu.name.replace(/^NVIDIA (GeForce )?/, "")} · ${Math.round(s.gpu.vram_gb)} GB` : "No NVIDIA GPU found";
+    $("#gpu-name").textContent = s.gpu.name ? `${s.gpu.name.replace(/NVIDIA (GeForce )?/g, "")} · ${Math.round(s.gpu.vram_gb)} GB` : "No NVIDIA GPU found";
     $("#gpu").classList.toggle("ok", !!s.gpu.name);
     $("#sysinfo").innerHTML = `<dt>GPU</dt><dd>${esc(s.gpu.name || "none")}</dd><dt>VRAM</dt><dd>${s.gpu.vram_gb} GB</dd>
       <dt>Heretic</dt><dd>${esc(s.heretic_version || "not installed")}</dd>`;

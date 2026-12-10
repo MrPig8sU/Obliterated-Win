@@ -13,7 +13,7 @@ Front-end files: `index.html` at the root, other assets in `ui/` (served at `/<n
 ## Endpoints
 | Method | Path | Body | Returns |
 |---|---|---|---|
-| GET | /api/system | | `{gpu:{name, vram_gb}, heretic_version, busy}` |
+| GET | /api/system | | `{gpu:{name, count, vram_gb (all GPUs added up)}, heretic_version, busy}` |
 | GET | /api/presets | | `[{id, title, description}]` |
 | POST | /api/inspect | `{path}` | model info card (below) |
 | GET | /api/jobs | | jobs in display order: running, then queue in run order, then finished newest first |
@@ -40,7 +40,7 @@ A cancelled or interrupted job resumes from its checkpoint when queued again.
 Always has `ok`, `input`, `warnings` (list of plain sentences to show). When `ok` is false, show `error`.
 When ok: `name, path, source ("local"|"huggingface"), architecture, model_type, parameters, parameters_human,
 layers, hidden_size, attention_heads, kv_heads, vocab_size, context_length, dtype, experts, is_moe, multimodal,
-chat_model, prequantized?, already_heretic?, weight_files, disk_bytes, disk_size, gpu_vram_gb, vram_needed_gb,
+chat_model, prequantized?, already_heretic?, weight_files, disk_bytes, disk_size, gpu_vram_gb, ram_gb, ram_needed_gb, vram_needed_gb,
 vram_needed_4bit_gb, fits ("yes"|"4bit"|"no"), recommended_quantization, est_minutes_per_trial, est_total_minutes`.
 Hugging Face IDs (e.g. `Qwen/Qwen3-4B`) only get `name, path, source`.
 
