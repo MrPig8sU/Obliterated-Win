@@ -103,4 +103,36 @@ assert names() == ["a", "b", "c"], names()
 assert c.post(f"/api/jobs/{cc['id']}/move", json={"direction": "up"}).json["ok"]
 assert names() == ["a", "c", "b"], names()
 assert c.get("/api/jobs").json[0]["queue_position"] == 1
+
+# ---- GGUF conversion jobs
+g = server.new_job({"kind": "gguf", "path": str(model)})
+assert g["kind"] == "gguf" and g["gguf_type"] == "q4_k_m", g
+assert g["save_dir"] == str(model.parent / "Qwen3-Test-Q4_K_M.gguf"), g["save_dir"]
+assert server._command(g)[-3:] == [str(model), g["save_dir"], "q4_k_m"]
+assert c.post("/api/settings", json={"gguf_type": "q2"}).status_code == 400
+assert c.post("/api/settings", json={"gguf_type": "q8_0"}).json["gguf_type"] == "q8_0"
+assert server.new_job({"kind": "gguf", "path": str(model)})["save_dir"].endswith("Qwen3-Test-Q8_0.gguf")
+c.post("/api/settings", json={"gguf_type": "q4_k_m"})
+assert server.new_job({"kind": "gguf", "path": str(snap)})["save_dir"].startswith(str(server.OUTPUTS))
+for bad in ({"kind": "zip", "path": str(model)}, {"kind": "gguf", "path": "Qwen/Qwen3-4B"},
+            {"kind": "gguf", "path": str(model), "gguf_type": "q2"}):
+    try:
+        server.new_job(bad)
+        raise AssertionError(f"accepted {bad}")
+    except ValueError:
+        pass
+
+gj = dict(g, started=990.0)
+server.apply_line(gj, "INFO:hf-to-gguf:Loading model: Qwen3-Test", 1000.0)  # Heretic phases don't apply
+assert gj["phase"] == "Waiting in queue" and gj["progress"] == 0.0, gj["phase"]
+server.apply_line(gj, "PROGRESS 50.0 Step 1 of 2: converting to GGUF", 1000.0)
+assert gj["progress"] == 0.5 and gj["phase"] == "Step 1 of 2: converting to GGUF" and gj["eta_seconds"] == 10.0
+server.apply_line(gj, "Model saved to C:\\x\\Qwen3-Test-Q4_K_M.gguf.", 1001.0)
+assert gj["output_dir"] == r"C:\x\Qwen3-Test-Q4_K_M.gguf", gj["output_dir"]
+
+# One Heretic job and one GGUF job per model may be queued at once.
+assert c.post("/api/jobs", json={"path": str(model)}).status_code == 201
+assert c.post("/api/jobs", json={"path": str(model)}).status_code == 409
+assert c.post("/api/jobs", json={"kind": "gguf", "path": str(model)}).status_code == 201
+assert c.post("/api/jobs", json={"kind": "gguf", "path": str(model)}).status_code == 409
 print("ALL OK")

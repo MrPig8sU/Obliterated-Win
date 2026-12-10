@@ -19,6 +19,7 @@ When it finishes, the modified model is saved as a normal Hugging Face model fol
 - **Queue**: jobs run one at a time, can be reordered, cancelled and resumed from their checkpoint.
 - **Presets**: remove censorship (default), reduce slop, reduce humor, reduce sycophancy, shorter answers, and more.
 - **4-bit mode** for models larger than your GPU's memory.
+- **Make GGUF**: turn any model folder, or a finished result, into a GGUF file for LM Studio, Ollama or llama.cpp.
 - Everything (jobs, logs, checkpoints, temp files) stays inside the app folder.
 
 ## Requirements
@@ -54,6 +55,21 @@ so Windows doesn't flag it.
 
 Cancelling or closing the app keeps the progress. Start the same model again to resume.
 
+## GGUF files
+
+Press **Make GGUF** on a model card or on a finished job to save a GGUF copy for LM Studio, Ollama or
+llama.cpp. Pick the size under **Settings > GGUF Format**:
+
+| Format | Size compared to the original | Quality |
+|---|---|---|
+| Q4_K_M | about 30% | The popular choice for running on a PC |
+| Q8_0 | about 50% | Nearly identical to the original |
+| F16 | 100% | Identical |
+
+The file is saved next to the model folder as `<name>-Q4_K_M.gguf` (or in your output folder).
+Q4_K_M briefly needs room for a full-size temporary copy while it converts. Conversion runs on the CPU and
+takes about a minute for a small model.
+
 ## Layout
 
 | Path | What it is |
@@ -61,6 +77,7 @@ Cancelling or closing the app keeps the progress. Start the same model again to 
 | `Obliterated.lnk` | Shortcut that starts the app (made by setup with `app\make_shortcut.ps1`) |
 | `app\` | Backend (`server.py`), window (`app.py`), interface (`index.html`, `ui\`), Heretic presets |
 | `runtime\` | Python environment with PyTorch and Heretic (built by setup) |
+| `tools\llama.cpp\` | GGUF converter and llama-quantize from llama.cpp (downloaded by setup) |
 | `data\` | Jobs, logs, checkpoints and temp files |
 
 The backend's HTTP API is documented in [app/API.md](app/API.md). Run the self-check with
@@ -70,6 +87,7 @@ The backend's HTTP API is documented in [app/API.md](app/API.md). Run the self-c
 
 - [Heretic](https://github.com/p-e-w/heretic) by Philipp Emanuel Weidmann and contributors does the actual work.
   The presets in `app\presets\` come from Heretic.
+- GGUF conversion uses [llama.cpp](https://github.com/ggml-org/llama.cpp) (MIT license), downloaded at setup.
 - The Cinzel font is licensed under the SIL Open Font License 1.1 (`app\ui\fonts\OFL.txt`).
 
 Obliterated is licensed under the GNU Affero General Public License v3.0, the same license as Heretic. See [LICENSE](LICENSE).

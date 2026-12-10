@@ -28,6 +28,7 @@ const ICONS = {
   up: '<path d="M12 19V5M5 12l7-7 7 7"/>', down: '<path d="m6 9 6 6 6-6"/>', arrowdown: '<path d="M12 5v14M5 12l7 7 7-7"/>',
   dl: '<path d="M12 3v12M7 10l5 5 5-5M4 21h16"/>',
   eyeoff: '<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/><path d="M3 3l18 18"/>',
+  gguf: '<path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M12 11v6M9 14l3 3 3-3"/>',
   retry: '<path d="M3 12a9 9 0 0 1 15.5-6.3L21 8M21 3v5h-5M21 12a9 9 0 0 1-15.5 6.3L3 16M3 21v-5h5"/>',
   filex: '<path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h7"/><path d="M14 3v6h6v5"/><path d="m16 17 5 5M21 17l-5 5" class="hot"/>',
   inbox: '<path d="M3 14h5l1.5 3h5l1.5-3h5"/><path d="M5.5 7h13L21 14v6H3v-6z"/><path class="hot" d="M12 1.5v3M7 3l1.5 2M17 3l-1.5 2"/>',
@@ -108,6 +109,7 @@ $$(".settings-form").forEach(f => { f.append($("#settings-tpl").content.cloneNod
 function paintSettings() {
   $$(".out-dir").forEach(i => { if (document.activeElement !== i) i.value = state.settings.output_dir || ""; });
   $$(".four-bit").forEach(b => b.setAttribute("aria-checked", state.settings.quantization === "bnb_4bit"));
+  $$(".gguf-type").forEach(s => s.value = state.settings.gguf_type || "q4_k_m");
 }
 async function saveSettings(patch) {
   try { state.settings = await api("/api/settings", { body: patch }); }
@@ -124,6 +126,8 @@ $$(".pick-out").forEach(b => b.onclick = async () => {
 });
 $$(".four-bit").forEach(b => b.onclick = () =>
   saveSettings({ quantization: state.settings.quantization === "bnb_4bit" ? "auto" : "bnb_4bit" }));
+$$(".gguf-type").forEach(s => s.onchange = () => saveSettings({ gguf_type: s.value }));
+const GGUF_LABEL = { q4_k_m: "Q4_K_M", q8_0: "Q8_0", f16: "F16" };
 
 /* ---------------------------------------------------------------- models */
 window.hereticDropped = paths => { showTab("home"); paths.forEach(addModel); };
@@ -140,8 +144,8 @@ $("#browse").onclick = async () => {
   if (p) addModel(p);
 };
 
-function jobFor(model) {
-  return state.jobs.find(j => j.model === model.path && ["queued", "running"].includes(j.status));
+function jobFor(model, kind = "heretic") {
+  return state.jobs.find(j => j.model === model.path && (j.kind || "heretic") === kind && ["queued", "running"].includes(j.status));
 }
 function modelCard(m, i) {
   if (m.loading) return `<div class="card model"><div class="avatar">${svg("cube")}</div><div class="name"><b>${esc(m.name)}</b><span>Reading model…</span></div></div>`;
@@ -155,6 +159,9 @@ function modelCard(m, i) {
   const start = job
     ? `<button class="btn" disabled>${job.status === "running" ? "Running" : "In queue"}</button>`
     : `<button class="btn red" data-start="${i}">${svg("play")}Start</button>`;
+  const gg = m.source !== "local" ? "" : jobFor(m, "gguf")
+    ? `<button class="btn" disabled>${svg("gguf")}Converting…</button>`
+    : `<button class="btn" data-gguf="${i}" title="Save a GGUF copy for LM Studio, Ollama or llama.cpp">${svg("gguf")}Make GGUF</button>`;
   return `<div class="card model">
     <div class="avatar" style="color:${hue(m.model_type)}">${svg(m.is_moe ? "moe" : "cube")}</div>
     <div>
@@ -167,7 +174,7 @@ function modelCard(m, i) {
         ${stat("target", "Precision", m.dtype ? String(m.dtype).replace("bfloat16", "BF16").replace("float16", "FP16").replace("float32", "FP32").toUpperCase() : null)}
         ${m.est_minutes_per_trial ? `<div class="stat est">${svg("clock")}<div><small>Est. Time</small><b>${roughTime(m.est_minutes_per_trial * (+trialsInput.value || 100))}</b></div></div>` : ""}</div>
     </div>
-    <div class="actions">${start}<button class="btn" data-remove="${i}">${svg("trash")}Remove</button></div>
+    <div class="actions">${start}${gg}<button class="btn" data-remove="${i}">${svg("trash")}Remove</button></div>
     ${m.warnings.map(w => `<div class="warn">${svg("alert")}${esc(w)}</div>`).join("")}
   </div>`;
 }
@@ -180,7 +187,12 @@ function renderModels() {
 }
 trialsInput.addEventListener("input", renderModels);
 $("#models").onclick = async e => {
-  const rm = e.target.closest("[data-remove]"), st = e.target.closest("[data-start]");
+  const rm = e.target.closest("[data-remove]"), st = e.target.closest("[data-start]"), gg = e.target.closest("[data-gguf]");
+  if (gg) {
+    gg.disabled = true;
+    try { await api("/api/jobs", { body: { kind: "gguf", path: state.models[+gg.dataset.gguf].path } }); await pollJobs(); }
+    catch (err) { toast(err.message); gg.disabled = false; }
+  }
   if (rm) { state.models.splice(+rm.dataset.remove, 1); renderModels(); }
   if (st) {
     const m = state.models[+st.dataset.start];
@@ -206,10 +218,24 @@ function chart(j, key) {
     <text x="${W / 2 - 30}" y="${H + 12}">Trial (1 – ${j.n_trials})</text></svg>`;
 }
 function jobCard(j) {
-  const head = `<div class="avatar sm" style="color:${hue(j.info?.model_type)}">${svg(j.info?.is_moe ? "moe" : "cube")}</div>
-    <div class="name"><b>${esc(j.name)}</b><span>${esc(presetTitle(j.preset))} · ${j.n_trials} trials${j.quantization === "bnb_4bit" ? " · 4-bit" : ""}</span></div>`;
+  const gguf = j.kind === "gguf";
+  const head = `<div class="avatar sm" style="color:${hue(j.info?.model_type)}">${svg(gguf ? "gguf" : j.info?.is_moe ? "moe" : "cube")}</div>
+    <div class="name"><b>${esc(j.name)}</b><span>${gguf ? `Convert to GGUF · ${GGUF_LABEL[j.gguf_type] || ""}`
+      : `${esc(presetTitle(j.preset))} · ${j.n_trials} trials${j.quantization === "bnb_4bit" ? " · 4-bit" : ""}`}</span></div>`;
   const key = primary(j), last = j.trials.at(-1)?.scores?.[key];
   const logBtn = `<button class="btn" data-log="${j.id}">${svg("logs")}View Log</button>`;
+
+  const timers = `<div class="timers"><div>${svg("clock")}Elapsed: <b>${clock(j.elapsed_seconds)}</b></div>
+      <div>${svg("hourglass")}Time left: <b>${j.eta_seconds == null ? "calculating…" : "≈ " + clock(j.eta_seconds)}</b></div></div>`;
+  if (gguf && j.status === "running") return `<div class="card job running">${head}
+    <div><div class="status"><b>Running</b> — ${esc(j.phase)}</div>
+      <div class="barrow"><div class="bar"><div style="width:${j.progress_percent}%"></div></div><b>${Math.floor(j.progress_percent)}%</b></div></div>
+    ${timers}<div class="jobact"><button class="btn ghost-red" data-cancel="${j.id}">${svg("x")}Cancel</button></div></div>`;
+  if (gguf && j.status === "done") return `<div class="card job">${head}
+    <div class="status"><span class="ok">${svg("check", 'style="vertical-align:-4px"')} Completed</span><br>
+      <span class="muted">${esc((j.output_dir || j.save_dir).split(/[\\/]/).pop())}</span></div>
+    <div class="timers">${j.elapsed_seconds != null ? `<div>${svg("clock")}Elapsed: <b>${clock(j.elapsed_seconds)}</b></div>` : ""}</div>
+    <div class="jobact"><div class="row"><button class="btn" data-open="${esc(j.output_dir || j.save_dir)}">${svg("folder")}Open Folder</button>${logBtn}</div></div></div>`;
 
   if (j.status === "running") return `<div class="card job running">${head}
     <div><div class="status"><b>Running</b> — ${esc(j.phase)}</div>
@@ -236,14 +262,15 @@ function jobCard(j) {
       <div class="status"><span class="ok">${svg("check", 'style="vertical-align:-4px"')} Completed</span><br>
         ${key ? `${esc(key)}: ${esc(j.baseline[key] ?? "–")}<span class="arrow"> → </span><span class="good">${esc(j.final_scores?.[key] ?? last ?? "–")}</span>${pct}` : ""}</div>
       <div class="timers">${j.elapsed_seconds != null ? `<div>${svg("clock")}Elapsed: <b>${clock(j.elapsed_seconds)}</b></div>` : ""}</div>
-      <div class="jobact"><div class="row"><button class="btn" data-open="${esc(j.output_dir || j.save_dir)}">${svg("folder")}Open Folder</button>${logBtn}</div></div></div>`;
+      <div class="jobact"><div class="row"><button class="btn" data-ggufjob="${j.id}" title="Save a GGUF copy of the result">${svg("gguf")}Make GGUF</button>
+        <button class="btn" data-open="${esc(j.output_dir || j.save_dir)}">${svg("folder")}Open Folder</button>${logBtn}</div></div></div>`;
   }
 
   const why = { failed: "Failed", cancelled: "Cancelled", interrupted: "Interrupted" }[j.status] || j.status;
   return `<div class="card job">${head}
     <div class="status"><span class="bad">${svg("alert", 'style="vertical-align:-4px"')} ${why}</span>
       <span class="muted">${j.trial ? `at trial ${j.trial} of ${j.n_trials}` : ""}</span>
-      ${j.error ? `<br><span class="muted">${esc(j.error)}</span>` : j.status !== "failed" ? `<br><span class="muted">Progress is saved. Retry resumes it.</span>` : ""}</div>
+      ${j.error ? `<br><span class="muted">${esc(j.error)}</span>` : j.status !== "failed" ? `<br><span class="muted">${gguf ? "Retry starts the conversion again." : "Progress is saved. Retry resumes it."}</span>` : ""}</div>
     <div></div>
     <div class="jobact"><div class="row"><button class="btn red" data-retry="${j.id}">${svg("retry")}Retry</button>${logBtn}
       <button class="iconbtn del" title="Remove" data-delete="${j.id}">${svg("trash")}</button></div></div></div>`;
@@ -264,18 +291,25 @@ addEventListener("pointerdown", () => state.pointerDown = true);
 addEventListener("pointerup", () => setTimeout(() => state.pointerDown = false, 50));
 
 document.addEventListener("click", async e => {
-  const b = e.target.closest("[data-cancel],[data-move],[data-dequeue],[data-delete],[data-retry],[data-open],[data-log]");
+  const b = e.target.closest("[data-cancel],[data-move],[data-dequeue],[data-delete],[data-retry],[data-open],[data-log],[data-ggufjob]");
   if (!b) return;
   const d = b.dataset;
   try {
-    if (d.cancel && confirm("Stop this job? Its progress is kept, and starting it again resumes it."))
+    if (d.cancel && confirm(state.jobs.find(x => x.id === d.cancel)?.kind === "gguf"
+        ? "Stop this conversion? The unfinished file is deleted."
+        : "Stop this job? Its progress is kept, and starting it again resumes it."))
       await api(`/api/jobs/${d.cancel}/cancel`, { body: {} });
     if (d.move) await api(`/api/jobs/${d.move}/move`, { body: { direction: d.dir } });
     if (d.dequeue) { await api(`/api/jobs/${d.dequeue}/cancel`, { body: {} }); await api(`/api/jobs/${d.dequeue}`, { method: "DELETE" }); }
     if (d.delete) await api(`/api/jobs/${d.delete}`, { method: "DELETE" });
     if (d.retry) {
       const j = state.jobs.find(x => x.id === d.retry);
-      await api("/api/jobs", { body: { path: j.model, preset: j.preset, n_trials: j.n_trials, quantization: j.quantization, save_dir: j.save_dir } });
+      await api("/api/jobs", { body: j.kind === "gguf" ? { kind: "gguf", path: j.model, gguf_type: j.gguf_type }
+        : { path: j.model, preset: j.preset, n_trials: j.n_trials, quantization: j.quantization, save_dir: j.save_dir } });
+    }
+    if (d.ggufjob) {
+      const j = state.jobs.find(x => x.id === d.ggufjob);
+      await api("/api/jobs", { body: { kind: "gguf", path: j.output_dir || j.save_dir } });
     }
     if (d.open) await api("/api/open", { body: { path: d.open } });
     if (d.log) { state.logJob = d.log; showTab("logs"); }

@@ -109,6 +109,13 @@
     <div><b>4-bit Mode</b><small>Use 4-bit quantization (saves VRAM). Too-big models use it anyway.</small></div>
     <button class="switch four-bit" role="switch" aria-checked="false" aria-label="4-bit mode"><i></i></button>
   </div>
+  <div class="toggle-row">
+    <span data-icon="gguf"></span>
+    <div><b>GGUF Format</b><small>Size used by Make GGUF.</small></div>
+    <select class="gguf-type" aria-label="GGUF format">
+      <option value="q4_k_m">Q4_K_M · small</option><option value="q8_0">Q8_0 · near-lossless</option><option value="f16">F16 · full size</option>
+    </select>
+  </div>
 </template>
 
 <script src="/app.js"></script>

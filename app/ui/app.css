@@ -105,6 +105,9 @@ input:focus, .select:focus-within { border-color: var(--red); }
 .toggle-row { display: grid; grid-template-columns: auto 1fr auto; gap: 12px; align-items: center; margin-top: 14px; padding-left: 4px; }
 .toggle-row small { display: block; color: var(--muted); font-size: 12.5px; }
 .toggle-row svg { width: 24px; height: 24px; color: var(--muted); }
+.gguf-type { background: #0e0e10; color: var(--text); border: 1px solid var(--line2); border-radius: 6px; padding: 6px 8px; font: inherit; font-size: 13.5px; outline: none; }
+.gguf-type:focus { border-color: var(--red); }
+.gguf-type option { background: #18181b; }
 .switch { width: 44px; height: 24px; border-radius: 12px; border: 0; background: #3a3a40; position: relative; padding: 0; }
 .switch i { position: absolute; top: 3px; left: 3px; width: 18px; height: 18px; border-radius: 50%; background: #fff; transition: .15s; }
 .switch[aria-checked=true] { background: var(--red); }
@@ -166,6 +169,8 @@ input:focus, .select:focus-within { border-color: var(--red); }
 .timers svg { width: 17px; height: 17px; }
 .jobact { display: grid; gap: 6px; justify-items: center; }
 .jobact .row { display: flex; gap: 8px; }
+.job .btn { padding: 7px 14px; font-size: 14.5px; white-space: nowrap; }
+.job .status { min-width: 0; overflow-wrap: anywhere; }
 .jobact small { color: var(--muted); font-size: 12px; text-align: center; line-height: 1.3; }
 .iconbtn { width: 34px; height: 34px; border-radius: 6px; border: 1px solid var(--line2); background: #0e0e10; display: grid; place-items: center; }
 .iconbtn:hover { border-color: #aaa; } .iconbtn.del { color: #ff6366; }

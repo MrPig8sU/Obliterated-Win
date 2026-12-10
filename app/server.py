@@ -43,7 +43,8 @@ CHECKPOINTS = DATA / "checkpoints"
 OUTPUTS = DATA / "outputs"
 JOBS_FILE = DATA / "jobs.json"
 SETTINGS_FILE = DATA / "settings.json"
-DEFAULT_SETTINGS = {"output_dir": "", "quantization": "auto"}  # "" = save next to the source model
+DEFAULT_SETTINGS = {"output_dir": "", "quantization": "auto", "gguf_type": "q4_k_m"}  # "" = save next to the source model
+GGUF_TYPES = {"q4_k_m": "Q4_K_M", "q8_0": "Q8_0", "f16": "F16"}  # what gguf_convert.py can make
 PRESETS_DIR = HERE / "presets"
 PORT = int(os.environ.get("HERETIC_APP_PORT", "8078"))
 for d in (LOGS, CHECKPOINTS, OUTPUTS):
@@ -259,6 +260,7 @@ RE_SCORE = re.compile(r"^\s*\* (Baseline )?([^:]+): (.+)$")
 RE_BAR = re.compile(r"^(.*?):\s+(\d+)%\|")
 RE_SAVED = re.compile(r"Model saved to (.+?)\.?$")
 RE_CHOSEN = re.compile(r"Restoring model from trial (\d+)")
+RE_PROGRESS = re.compile(r"^PROGRESS (\d+(?:\.\d+)?) (.+)$")  # printed by gguf_convert.py
 RE_BATCH = re.compile(r"Chosen batch size: (\d+)")
 
 # (text in a line, phase name, progress floor). Trials fill 0.06 .. 0.95.
@@ -285,7 +287,17 @@ def parse_duration(s: str) -> int | None:
 
 
 def apply_line(job: dict, line: str, now: float) -> None:
-    """Updates a job's progress fields from one line of Heretic output."""
+    """Updates a job's progress fields from one line of Heretic (or gguf_convert.py) output."""
+    if job.get("kind") == "gguf":
+        if m := RE_PROGRESS.match(line):
+            p = float(m[1]) / 100
+            job["phase"], job["progress"] = m[2], max(job["progress"], p)
+            if p >= 0.03 and job.get("started"):  # time left from the pace so far
+                job["eta_seconds"], job["eta_stamp"] = (now - job["started"]) * (1 - p) / p, now
+        elif m := RE_SAVED.search(line):
+            job["output_dir"] = m[1].strip()
+            job["phase"], job["progress"] = "Saved", 0.99
+        return
     for needle, phase, floor in PHASES:
         if needle in line:
             job["phase"], job["progress"] = phase, max(job["progress"], floor)
@@ -398,10 +410,44 @@ def public(job: dict) -> dict:
     return out
 
 
+def _record(info: dict, **fields) -> dict:
+    """A fresh queued job; fields fill in what the job kind needs."""
+    return {
+        "id": uuid.uuid4().hex[:10], "name": info["name"], "model": info["path"], "info": info, "kind": "heretic",
+        "preset": None, "quantization": None, "n_trials": None, "gguf_type": None, "save_dir": None,
+        "status": "queued", "phase": "Waiting in queue", "progress": 0.0, "detail": None,
+        "trial": 0, "trials": [], "baseline": {}, "batch_size": None,
+        "eta_seconds": None, "eta_stamp": None, "created": time.time(), "started": None, "finished": None,
+        "output_dir": None, "error": None, "exit_code": None, "chosen_trial": None, "final_scores": None,
+        **fields,
+    }
+
+
+def _new_gguf_job(body: dict, info: dict, settings: dict) -> dict:
+    if info["source"] != "local":
+        raise ValueError("Only model folders on this PC can be converted. Download the model first.")
+    gtype = str(body.get("gguf_type") or settings["gguf_type"]).lower()
+    if gtype not in GGUF_TYPES:
+        raise ValueError("gguf_type must be q4_k_m, q8_0 or f16.")
+    fname = f"{info['name']}-{GGUF_TYPES[gtype]}.gguf"
+    if settings["output_dir"]:
+        out = Path(settings["output_dir"]) / fname
+    elif not info.get("hf_cache"):
+        out = Path(info["path"]).parent / fname
+    else:
+        out = OUTPUTS / fname
+    return _record(info, kind="gguf", gguf_type=gtype, save_dir=str(out))
+
+
 def new_job(body: dict) -> dict:
     info = inspect_model(body.get("path", ""))
     if not info["ok"]:
         raise ValueError(info["error"])
+    kind = body.get("kind") or "heretic"
+    if kind not in ("heretic", "gguf"):
+        raise ValueError("kind must be 'heretic' or 'gguf'.")
+    if kind == "gguf":
+        return _new_gguf_job(body, info, load_settings())
     preset = body.get("preset") or "default"
     if preset not in PRESETS:
         raise ValueError(f"Unknown preset '{preset}'.")
@@ -426,17 +472,12 @@ def new_job(body: dict) -> dict:
         save_dir = str(Path(info["path"]).with_name(f"{info['name']}-{suffix}"))
     else:
         save_dir = str(OUTPUTS / f"{info['name']}-{suffix}")
-    return {
-        "id": uuid.uuid4().hex[:10], "name": info["name"], "model": info["path"], "info": info,
-        "preset": preset, "quantization": quant, "n_trials": n_trials, "save_dir": save_dir,
-        "status": "queued", "phase": "Waiting in queue", "progress": 0.0, "detail": None,
-        "trial": 0, "trials": [], "baseline": {}, "batch_size": None,
-        "eta_seconds": None, "eta_stamp": None, "created": time.time(), "started": None, "finished": None,
-        "output_dir": None, "error": None, "exit_code": None, "chosen_trial": None, "final_scores": None,
-    }
+    return _record(info, preset=preset, quantization=quant, n_trials=n_trials, save_dir=save_dir)
 
 
 def _command(job: dict) -> list[str]:
+    if job.get("kind") == "gguf":
+        return [sys.executable, "-s", str(HERE / "gguf_convert.py"), job["model"], job["save_dir"], job["gguf_type"]]
     return [
         sys.executable, str(HERE / "run_headless.py"),
         "--model", job["model"],
@@ -454,7 +495,7 @@ def _command(job: dict) -> list[str]:
 def _run(job: dict) -> None:
     env = {**os.environ, "PYTHONUNBUFFERED": "1", "PYTHONIOENCODING": "utf-8", "NO_COLOR": "1",
            "COLUMNS": "200", "TERM": "dumb",
-           "HERETIC_CONFIG_FILE": str(PRESETS_DIR / f"config.{job['preset']}.toml")}
+           "HERETIC_CONFIG_FILE": str(PRESETS_DIR / f"config.{job.get('preset') or 'default'}.toml")}
     log_path = LOGS / f"{job['id']}.log"
     with lock:
         if job["status"] != "queued":  # cancelled between pick-up and start
@@ -492,7 +533,15 @@ def _run(job: dict) -> None:
     procs.pop(job["id"], None)
     with lock:
         job.update(finished=time.time(), exit_code=code)
-        if job["status"] == "cancelled":
+        if job["status"] == "cancelled" and job.get("kind") == "gguf":
+            # The kill skips gguf_convert.py's own cleanup, so remove the unfinished files here.
+            for f in (Path(job["save_dir"]), Path(job["save_dir"] + ".f16.tmp")):
+                try:
+                    f.unlink(missing_ok=True)
+                except OSError:
+                    pass
+            job["phase"] = "Cancelled"
+        elif job["status"] == "cancelled":
             job["phase"] = "Cancelled (progress kept, queue again to resume)"
         elif code == 0 and job["output_dir"]:
             job.update(status="done", phase="Done", progress=1.0, detail=None, eta_seconds=0)
@@ -596,6 +645,10 @@ def set_settings():
         if out and not Path(out).is_absolute():
             return jsonify(error="Output folder must be a full path like D:\\Models."), 400
         settings["output_dir"] = out
+    if "gguf_type" in body:
+        if body["gguf_type"] not in GGUF_TYPES:
+            return jsonify(error="gguf_type must be q4_k_m, q8_0 or f16."), 400
+        settings["gguf_type"] = body["gguf_type"]
     if "quantization" in body:
         if body["quantization"] not in ("auto", "none", "bnb_4bit"):
             return jsonify(error="quantization must be auto, none or bnb_4bit."), 400
@@ -613,9 +666,12 @@ def add_job():
         return jsonify(error=str(e)), 400
     with lock:
         # Re-queueing an interrupted/cancelled model replaces its old entry; the checkpoint resumes it.
-        jobs[:] = [j for j in jobs if not (j["model"] == job["model"] and j["status"] in ("interrupted", "cancelled", "failed"))]
-        if any(j["model"] == job["model"] and j["status"] in ("queued", "running") for j in jobs):
-            return jsonify(error="This model is already queued or running."), 409
+        # A model can have one Heretic job and one GGUF job at a time; matching is per kind.
+        same = lambda j: j["model"] == job["model"] and j.get("kind", "heretic") == job["kind"]
+        jobs[:] = [j for j in jobs if not (same(j) and j["status"] in ("interrupted", "cancelled", "failed"))]
+        if any(same(j) and j["status"] in ("queued", "running") for j in jobs):
+            what = "A GGUF conversion" if job["kind"] == "gguf" else "This model"
+            return jsonify(error=f"{what} is already queued or running."), 409
         jobs.insert(0, job)
         _save_jobs()
     wake.set()
@@ -643,7 +699,8 @@ def cancel_job(job_id: str):
         if job["status"] not in ("queued", "running"):
             return jsonify(error="Job isn't running."), 409
         was_running = job["status"] == "running"
-        job.update(status="cancelled", phase="Cancelled (progress kept, queue again to resume)")
+        job.update(status="cancelled", phase="Cancelled" if job.get("kind") == "gguf"
+                   else "Cancelled (progress kept, queue again to resume)")
         if not was_running:
             job["finished"] = time.time()
         _save_jobs()
@@ -668,6 +725,9 @@ def open_folder():
     p = Path((request.get_json(silent=True) or {}).get("path", ""))
     if not p.is_absolute():
         p = DATA / p  # Heretic reports the save dir as given; relative ones live under data/
+    if p.is_file():  # a GGUF: open its folder with the file selected
+        subprocess.Popen(f'explorer /select,"{p}"', creationflags=_NO_WINDOW)
+        return jsonify(ok=True)
     if not p.is_dir():
         return jsonify(error="Folder not found."), 404
     os.startfile(p)  # local app on 127.0.0.1 only; opens Explorer, runs nothing
